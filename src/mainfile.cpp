@@ -761,7 +761,6 @@ void login()
             printOption(1,"Log in");
             printOption(2,"Register");
             printOption(3,"Exit");
-            if(!adminPassword.empty()) printOption(700,"Admin login");
             printBoxFooter();
             printPrompt("Choice");
 
