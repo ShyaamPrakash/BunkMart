@@ -19,6 +19,7 @@
 
 Manager m;
 string adminPassword;
+static filesystem::path dataFolder;
 
 void setupTerminal()
 {
@@ -37,9 +38,9 @@ void setupTerminal()
 #endif
 }
 
-string loadAdminPassword()
+string loadAdminPassword(const filesystem::path &envFile)
 {
-    ifstream env(".env");
+    ifstream env(envFile);
     string line;
     const string prefix="ADMIN_PASSWORD=";
     while(getline(env,line))
@@ -83,7 +84,8 @@ void saveData()
 {
     try
     {
-        ofstream fu("users.txt.tmp"), fp("products.txt.tmp"), ft("transactions.txt.tmp"), fm("messages.txt.tmp");
+        ofstream fu(dataFolder/"users.txt.tmp"), fp(dataFolder/"products.txt.tmp"),
+                 ft(dataFolder/"transactions.txt.tmp"), fm(dataFolder/"messages.txt.tmp");
 
         if (!fu || !fp || !ft || !fm)
             throw runtime_error("Could not open temporary data files");
@@ -148,25 +150,31 @@ void saveData()
         if(!fu || !fp || !ft || !fm) throw runtime_error("Could not write data files");
 
         for(const string file:{"users.txt","products.txt","transactions.txt","messages.txt"})
-            filesystem::rename(file+".tmp",file);
+            filesystem::rename(dataFolder/(file+".tmp"),dataFolder/file);
     }
     catch (...)
     {
         for(const string file:{"users.txt.tmp","products.txt.tmp","transactions.txt.tmp","messages.txt.tmp"})
         {
             error_code error;
-            filesystem::remove(file,error);
+            filesystem::remove(dataFolder/file,error);
         }
         throw;
     }
 }
 
+static ifstream openDataFile(const char *name)
+{
+    filesystem::path file=dataFolder/name;
+    ifstream input(file);
+    if(!input && filesystem::exists(file)) throw runtime_error(string("Could not open ")+name);
+    return input;
+}
+
 void loadData()
 {
-    ifstream fu("users.txt"), fp("products.txt"), ft("transactions.txt"), fm("messages.txt");
-    if((!fu && filesystem::exists("users.txt")) || (!fp && filesystem::exists("products.txt")) ||
-       (!ft && filesystem::exists("transactions.txt")) || (!fm && filesystem::exists("messages.txt")))
-        throw runtime_error("Could not open data files");
+    ifstream fu=openDataFile("users.txt"),fp=openDataFile("products.txt"),
+             ft=openDataFile("transactions.txt"),fm=openDataFile("messages.txt");
     Manager loaded;
     string line;
     vector<pair<User *, string>> pendingLinks;
@@ -829,12 +837,20 @@ void login()
 
 }
 
-int main()
+int main(int argc,char *argv[])
 {
     try
     {
         setupTerminal();
-        adminPassword=loadAdminPassword();
+        filesystem::path projectFolder=filesystem::current_path();
+        if(argc>0)
+        {
+            filesystem::path executableFolder=filesystem::absolute(argv[0]).lexically_normal().parent_path();
+            if(executableFolder.filename()=="bin") projectFolder=executableFolder.parent_path();
+        }
+        dataFolder=projectFolder/"data";
+        filesystem::create_directories(dataFolder);
+        adminPassword=loadAdminPassword(projectFolder/".env");
         loadData();
         login();
         saveData();
